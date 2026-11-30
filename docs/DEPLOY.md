@@ -1,14 +1,14 @@
-# Публикация FORMA: Render + Supabase + Google
+# Deploying FORMA: Render + Supabase + Google
 
-Схема: браузер → Java/Spring Boot на Render → PostgreSQL в Supabase. Вход — Google OpenID Connect через Spring Security. Supabase Auth в этой архитектуре не нужен.
+Architecture: browser → Java/Spring Boot on Render → PostgreSQL in Supabase. Sign-in is Google OpenID Connect via Spring Security. Supabase Auth is not used in this architecture.
 
 ## 1. Supabase
 
-Создайте бесплатный проект. Для приложения используйте отдельную схему `forma`, которая не включена в Exposed schemas Data API. Не размещайте таблицы клиентов в открытой схеме `public`.
+Create a free project. For the app, use a separate `forma` schema that is not included in the Data API's Exposed schemas. Do not put customer tables in the open `public` schema.
 
-Миграция закрытой схемы без учётных данных находится в `deploy/supabase/001_private_schema.sql`. В подключённом проекте RLS включён на всех пяти таблицах: политика `backend_only` разрешает доступ только серверной роли `forma_app`. Принадлежность компаний дополнительно проверяет Java. Публичным ролям `anon` и `authenticated` права на схему не выдаются.
+The migration for the private schema, without credentials, is in `deploy/supabase/001_private_schema.sql`. In the connected project RLS is enabled on all five tables: the `backend_only` policy allows access only to the server role `forma_app`. Company ownership is additionally checked in Java. The public roles `anon` and `authenticated` get no rights on the schema.
 
-Для нового размещения в SQL Editor создайте отдельного пользователя и схему (пароль придумайте самостоятельно и не сохраняйте в Git):
+For a new deployment, create a separate user and schema in the SQL Editor (choose your own password and do not store it in Git):
 
 ```sql
 CREATE ROLE forma_app LOGIN PASSWORD 'REPLACE_WITH_A_STRONG_UNIQUE_PASSWORD';
@@ -16,7 +16,7 @@ CREATE SCHEMA forma AUTHORIZATION forma_app;
 GRANT USAGE ON SCHEMA forma TO forma_app;
 ```
 
-В Connect → Session pooler скопируйте host и port 5432. Подключение:
+In Connect → Session pooler, copy the host and port 5432. Connection:
 
 ```text
 DATABASE_URL=jdbc:postgresql://POOLER_HOST:5432/postgres?sslmode=require&currentSchema=forma
@@ -24,13 +24,13 @@ DATABASE_USER=forma_app.PROJECT_REF
 DATABASE_PASSWORD=<password above>
 ```
 
-Имена host/project reference берите из своего проекта. Для ручного первого размещения создайте таблицы из миграции заранее. В уже подключённом проекте FORMA серверная роль получает только USAGE на схему и SELECT/INSERT/UPDATE/DELETE на таблицы, без владения схемой и без DDL-прав. Приложение не использует Supabase anon/service-role API keys, браузер не получает пароль БД. Не добавляйте `forma` в API exposed schemas. Политики владельцев компаний проверяет Java-сервер. Для настоящего production стоит отделить миграционного пользователя от runtime-роли и добавить RLS как дополнительную защиту.
+Take the host and project reference from your own project. For a first manual deployment, create the tables from the migration beforehand. In the already connected FORMA project, the server role only gets USAGE on the schema and SELECT/INSERT/UPDATE/DELETE on the tables, without owning the schema and without DDL rights. The app does not use the Supabase anon or service-role API keys, and the browser never receives the database password. Do not add `forma` to the API's exposed schemas. Company-owner rules are enforced by the Java server. For a real production setup, separate the migration user from the runtime role and add RLS as an extra layer of protection.
 
-Документация: [подключения Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres), [pooler](https://supabase.com/docs/guides/troubleshooting/supavisor-and-connection-terminology-explained-9pr_ZO).
+Documentation: [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [pooler](https://supabase.com/docs/guides/troubleshooting/supavisor-and-connection-terminology-explained-9pr_ZO).
 
 ## 2. Render
 
-Подключите GitHub-репозиторий и создайте Web Service → Docker → Free, либо Blueprint из `render.yaml`. Это существующие конфигурации проекта, frontend собирается вместе с сервером. Заполняйте секреты только в Render Environment.
+Connect the GitHub repository and create Web Service → Docker → Free, or a Blueprint from `render.yaml`. These are the project's existing configurations; the frontend is built together with the server. Enter secrets only in the Render Environment.
 
 ```text
 SPRING_PROFILES_ACTIVE=prod
@@ -42,46 +42,46 @@ GOOGLE_CLIENT_ID=<from step 3>
 GOOGLE_CLIENT_SECRET=<from step 3>
 ```
 
-`BASE_URL` — без завершающего слеша. На Render её можно не задавать: приложение использует `RENDER_EXTERNAL_URL`. PORT задаёт Render. Health check: `/api/companies`. База H2 годится только локально: на Render файловая система временная. Production-профиль требует внешнюю БД; таблицы должны быть созданы заранее, SQL-инициализация сервером в production отключена.
+`BASE_URL` has no trailing slash. On Render you can leave it unset: the app uses `RENDER_EXTERNAL_URL`. Render sets PORT. Health check: `/api/companies`. The H2 database is for local use only: Render's file system is ephemeral. The production profile requires an external database; the tables must exist beforehand, because SQL initialization by the server is disabled in production.
 
-Если Google пока не настроен, оставьте обе переменные GOOGLE пустыми: каталог, запись и read-only демокабинет работают; вход честно обозначен как недоступный.
+If Google is not configured yet, leave both GOOGLE variables empty: the catalog, booking and the read-only demo dashboard work, and sign-in is clearly shown as unavailable.
 
-Бесплатный Render останавливает неактивные web services после 15 минут; первый запрос после простоя может быть медленным. Проверьте актуальные квоты перед публикацией: [Render Free](https://render.com/docs/free).
+Render's free plan stops inactive web services after 15 minutes; the first request after idle time can be slow. Check the current quotas before publishing: [Render Free](https://render.com/docs/free).
 
 ## 3. Google OAuth
 
-В Google Cloud / Google Auth Platform создайте проект, настройте Branding (имя FORMA, email поддержки), Audience (External), и OAuth client типа Web application. Настройку согласия и Terms при создании аккаунтов выполняет владелец.
+In Google Cloud / Google Auth Platform, create a project and set up Branding (name FORMA, support email), Audience (External) and an OAuth client of type Web application. The owner completes the consent screen and accepts the Terms when creating the accounts.
 
-Разрешённые redirect URI:
+Authorized redirect URIs:
 
 ```text
 http://localhost:8080/login/oauth2/code/google
 https://YOUR-SERVICE.onrender.com/login/oauth2/code/google
 ```
 
-Ключи Client ID и Client secret перенесите в серверные environment variables. Не публикуйте Client secret и не вставляйте его в JS. Запрашиваются только `openid profile email`; доступ к Gmail/контактам/календарю не нужен. Пока приложение в Google Testing, добавьте свои аккаунты в Test users; для общего доступа настройте аудиторию/публикацию в соответствии с требованиями Google.
+Put the Client ID and Client secret into server environment variables. Never publish the Client secret or put it into JS. Only `openid profile email` are requested; no access to Gmail, contacts or calendar is needed. While the app is in Google Testing mode, add your accounts to Test users; for public access, configure the audience and publishing according to Google's requirements.
 
-[Официальный Google OpenID Connect](https://developers.google.com/identity/openid-connect/openid-connect), [Spring Security OAuth2](https://spring.io/guides/tutorials/spring-boot-oauth2/).
+[Google OpenID Connect docs](https://developers.google.com/identity/openid-connect/openid-connect), [Spring Security OAuth2](https://spring.io/guides/tutorials/spring-boot-oauth2/).
 
-## 4. Проверка после деплоя
+## 4. Checks after deployment
 
-1. Откройте публичный адрес и демокабинет `/demo`.
-2. Войдите через Google и создайте компанию `/dashboard`.
-3. Добавьте хотя бы одну услугу и специалиста; настройте часы и дни работы.
-4. Откройте `/studio/<slug>` в отдельном браузере, создайте тестовую запись и проверьте её в кабинете владельца.
-5. Два запроса на пересекающееся время одного специалиста: только один должен пройти.
-6. Аккаунт другой компании не должен иметь доступ к вашим бронированиям.
-7. Перезапустите сервис: запись должна остаться в Supabase. Перелогин после рестарта ожидаем: HTTP-сессии хранятся в памяти одного сервера.
+1. Open the public address and the `/demo` dashboard.
+2. Sign in with Google and create a company at `/dashboard`.
+3. Add at least one service and one staff member; set opening hours and working days.
+4. Open `/studio/<slug>` in a separate browser, create a test booking and check it in the owner dashboard.
+5. Send two requests for overlapping times with the same staff member: only one must succeed.
+6. Another company's account must not have access to your bookings.
+7. Restart the service: the booking must still be in Supabase. Having to sign in again after a restart is expected: HTTP sessions are kept in the memory of a single server.
 
-## Ограничения концепта
+## Concept limitations
 
-- Это рабочий прототип для портфолио, не production-сервис для реальных клиентов.
-- Нет SMS/email, платежей, синхронизации с внешним календарём, отдельных смен/перерывов и привязки отдельных услуг к отдельным мастерам. Каждый активный специалист компании доступен для каждой её услуги.
-- Часовой пояс всех компаний — Europe/Tallinn; длительности и слоты кратны 30 минутам, горизонт записи 60 дней.
-- Смена рабочих часов влияет на новые слоты; ранее созданные записи остаются в расписании.
-- Удаление услуги/специалиста — архивирование, история записей сохраняется.
-- Отмену выполняет владелец компании. Клиент видит свои записи, только если входил при бронировании; гостевые записи автоматически не присваиваются аккаунту.
-- Базовый лимит: 30 попыток записи / 10 минут на адрес соединения; за общим прокси лимит может быть общим для пользователей. Для настоящего трафика нужен лимитер на доверенном edge/proxy и защита от спама.
-- Предусмотрена одна реплика Java; сессии в памяти, ограничения запросов локальны процессу. Для масштабирования нужны общие сессии и распределённые ограничения.
-- Нет самостоятельного удаления аккаунта, согласованных сроков хранения, контактов оператора и процесса обработки запросов на удаление. До настоящего запуска это нужно определить и отразить в privacy policy.
-- Тесты проверяют Google redirect/state/nonce и отказ поддельному callback. Полный Google login требует реальных ключей и ручной проверки на опубликованном домене.
+- This is a working portfolio prototype, not a production service for real customers.
+- No SMS/email, payments, external calendar sync, separate shifts or breaks, or linking specific services to specific staff. Every active staff member of a company is available for every service.
+- All companies use the Europe/Tallinn time zone; durations and slots are multiples of 30 minutes, and bookings can be made up to 60 days ahead.
+- Changing opening hours affects new slots; existing bookings stay in the schedule.
+- Deleting a service or staff member archives it; booking history is kept.
+- Only the company owner can cancel. A customer sees their bookings only if they were signed in when booking; guest bookings are not attached to an account automatically.
+- Basic limit: 30 booking attempts per 10 minutes per connection address; behind a shared proxy the limit can be shared between users. Real traffic needs a limiter at a trusted edge or proxy and spam protection.
+- Designed for a single Java replica: sessions are in memory and rate limits are local to the process. Scaling needs shared sessions and distributed limits.
+- No self-service account deletion, defined retention periods, operator contacts or process for deletion requests. These must be defined and reflected in a privacy policy before a real launch.
+- Tests cover the Google redirect/state/nonce and rejection of a forged callback. A full Google login needs real keys and a manual check on the published domain.
