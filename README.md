@@ -1,6 +1,6 @@
 # FORMA
 
-[Open the platform](https://forma.forma-booking.workers.dev) · [Demo dashboard](https://forma.forma-booking.workers.dev/demo)
+[Open the live platform](https://forma.forma-booking.workers.dev) · [Demo dashboard](https://forma.forma-booking.workers.dev/demo)
 
 An online booking platform for small businesses that don't have their own booking service. A portfolio concept: a public catalog, a page for each company, Google sign-in and an owner dashboard.
 
