@@ -1,44 +1,44 @@
 # FORMA
 
-[Открыть публичную платформу](https://forma-booking.onrender.com) · [Демокабинет](https://forma-booking.onrender.com/demo)
+An online booking platform for small businesses that don't have their own booking service. A portfolio concept: a public catalog, a page for each company, Google sign-in and an owner dashboard.
 
-Платформа онлайн-записи для небольших компаний, у которых нет собственного сервиса бронирования. Концепт для портфолио: публичный каталог, отдельные страницы компаний, Google-вход и кабинет владельца.
+> **Demo status:** the public demo was hosted on Render's free plan at forma-booking.onrender.com and is offline at the moment. The app runs locally in a few minutes, see [Run locally](#run-locally).
 
-## Что работает
+## What works
 
-- Каталог компаний с поиском, категориями и фильтром по городу.
-- Страница `/studio/<slug>` с услугами, командой, календарём и свободными слотами.
-- Запись без регистрации; после Google-входа — список личных записей.
-- Владелец создаёт компании, добавляет и архивирует услуги/специалистов, задаёт часы и рабочие дни, видит и отменяет записи.
-- Проверка принадлежности услуги и мастера компании, изоляция данных по владельцу.
-- Защита от двойной записи: транзакционная блокировка компании и проверка пересечения интервалов в БД.
-- CSRF-защита форм, HttpOnly/SameSite session cookie, Secure cookie в production, CSP и базовое ограничение попыток бронирования.
-- Демокабинет `/demo` без входа, только вымышленные данные, без права изменять компании.
-- H2 локально; PostgreSQL/Supabase для размещения.
+- Company catalog with search, categories and a city filter.
+- A `/studio/<slug>` page with services, team, calendar and free slots.
+- Booking without registration; after Google sign-in, a list of your own bookings.
+- The owner creates companies, adds and archives services and staff, sets opening hours and working days, sees and cancels bookings.
+- Checks that a service and a staff member belong to the company; data is isolated per owner.
+- Double-booking protection: a transactional lock on the company plus an interval-overlap check in the database.
+- CSRF protection for forms, HttpOnly/SameSite session cookie, Secure cookie in production, CSP and basic rate limiting of booking attempts.
+- A `/demo` dashboard without sign-in: made-up data only, no rights to change companies.
+- H2 locally; PostgreSQL/Supabase for hosting.
 
-## Стек
+## Stack
 
-Java 21 · Spring Boot 3.5 · Spring Security OAuth2/OIDC · JDBC · PostgreSQL/H2 · HTML/CSS/JavaScript. Без frontend-фреймворка и сборки npm.
+Java 21 · Spring Boot 3.5 · Spring Security OAuth2/OIDC · JDBC · PostgreSQL/H2 · HTML/CSS/JavaScript. No frontend framework and no npm build.
 
-## Локальный запуск
+## Run locally
 
-Нужны JDK 21 и Maven 3.9+:
+Requires JDK 21 and Maven 3.9+:
 
 ```sh
 mvn test
 mvn spring-boot:run
 ```
 
-На машине разработки JDK и Maven лежат в игнорируемой папке `.runtime`; для запуска доступен `./run.sh`. Открыть [localhost:8080](http://localhost:8080).
+On the development machine JDK and Maven live in the ignored `.runtime` folder, and `./run.sh` starts the app. Open [localhost:8080](http://localhost:8080).
 
-Без OAuth-ключей работают каталог, демозапись и демокабинет. Реальный вход и управление компаниями доступны после установки `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `BASE_URL` и перезапуска. Нет скрытого входа под администратором и имитации Google-регистрации.
+Without OAuth keys, the catalog, demo booking and demo dashboard work. Real sign-in and company management become available after setting `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `BASE_URL` and restarting. There is no hidden admin login and no fake Google registration.
 
-## Размещение
+## Hosting
 
-[Пошаговая настройка Render, Supabase и Google](docs/DEPLOY.md). В репозитории есть Dockerfile, Blueprint `render.yaml`, `.env.example` без секретов и GitHub Actions с тестами.
+[Step-by-step setup of Render, Supabase and Google](docs/DEPLOY.md). The repository includes a Dockerfile, a `render.yaml` Blueprint, an `.env.example` without secrets, and GitHub Actions that run the tests.
 
-## Данные
+## Data
 
-База локально: `data/forma.mv.db`; папка исключена из Git и Docker-контекста. При первом запуске старые записи `data/bookings.tsv` переносятся в компанию FORMA; исходный файл сохраняется. Резервная копия первой версии — `backups/forma-before-platform.tar.gz`, не публикуется.
+Local database: `data/forma.mv.db`; the folder is excluded from Git and from the Docker context. On first start, old bookings from `data/bookings.tsv` are moved into the FORMA company; the source file is kept. A backup of the first version, `backups/forma-before-platform.tar.gz`, is not published.
 
-Демонстрационные компании и сотрудники вымышлены. Используйте тестовые имя и телефон. Для настоящих клиентов сначала устраните ограничения, перечисленные в [DEPLOY.md](docs/DEPLOY.md#ограничения-концепта).
+The demo companies and staff are made up. Use a test name and phone number. Before taking real customers, first resolve the limitations listed in [DEPLOY.md](docs/DEPLOY.md#concept-limitations).
