@@ -2,7 +2,9 @@
 
 An online booking platform for small businesses that don't have their own booking service. A portfolio concept: a public catalog, a page for each company, Google sign-in and an owner dashboard.
 
-> **Demo status:** the public demo was hosted on Render's free plan at forma-booking.onrender.com and is offline at the moment. The app runs locally in a few minutes, see [Run locally](#run-locally).
+[Open the live platform](https://forma.forma-booking.workers.dev) · [Demo dashboard](https://forma.forma-booking.workers.dev/demo)
+
+> **Two versions.** The live platform runs on Cloudflare Workers + D1 (TypeScript); its code is in the [`cloudflare` branch](https://github.com/OlegJak/forma/tree/cloudflare). This `main` branch keeps the earlier Java / Spring Boot version described below, which was hosted on Render and is no longer deployed.
 
 ## What works
 
