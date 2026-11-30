@@ -1,77 +1,90 @@
-# Deploying FORMA: Render + Supabase + Google
+# Deploying FORMA: Cloudflare Workers + D1 + Google
 
-Architecture: browser → Java/Spring Boot on Render → PostgreSQL in Supabase. Sign-in is Google OpenID Connect via Spring Security. Supabase Auth is not used in this architecture.
+Architecture: browser → Cloudflare Worker (API and Google sign-in) → Cloudflare D1 database. Cloudflare serves the HTML, CSS, JS and fonts as static assets from its own network. The server never sleeps: a Worker starts in milliseconds on every request, so there is no slow first load after idle time.
 
-## 1. Supabase
+The free Workers plan is enough for a portfolio: 100,000 requests per day; D1 gives 5 GB and 5 million rows read per day. Current limits: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/).
 
-Create a free project. For the app, use a separate `forma` schema that is not included in the Data API's Exposed schemas. Do not put customer tables in the open `public` schema.
+## 1. Account and database
 
-The migration for the private schema, without credentials, is in `deploy/supabase/001_private_schema.sql`. In the connected project RLS is enabled on all five tables: the `backend_only` policy allows access only to the server role `forma_app`. Company ownership is additionally checked in Java. The public roles `anon` and `authenticated` get no rights on the schema.
+You need Node.js 22+ and a free Cloudflare account.
 
-For a new deployment, create a separate user and schema in the SQL Editor (choose your own password and do not store it in Git):
-
-```sql
-CREATE ROLE forma_app LOGIN PASSWORD 'REPLACE_WITH_A_STRONG_UNIQUE_PASSWORD';
-CREATE SCHEMA forma AUTHORIZATION forma_app;
-GRANT USAGE ON SCHEMA forma TO forma_app;
+```sh
+npm install
+npx wrangler login
+npx wrangler d1 create forma
 ```
 
-In Connect → Session pooler, copy the host and port 5432. Connection:
+`d1 create` prints a `database_id`. Let wrangler add it to `wrangler.jsonc` or paste it into the `d1_databases` block yourself. Then create the tables and demo companies:
+
+```sh
+npm run db:migrate
+```
+
+Migrations live in `migrations/`. A schema change is a new `0003_...sql` file; existing files are never edited.
+
+## 2. Deploy
+
+```sh
+npm run deploy
+```
+
+Wrangler prints an address like `https://forma.<your-subdomain>.workers.dev`. The catalog, booking and the demo dashboard work right away.
+
+Deploying from GitHub: Cloudflare Dashboard → Workers & Pages → forma → Settings → Build → connect the repository. Build command: `npm ci`; deploy command: `npx wrangler d1 migrations apply forma --remote && npx wrangler deploy`.
+
+The `<your-subdomain>` part is the account's workers.dev subdomain: Workers & Pages → Account details → Subdomain. Changing it moves every Worker in the account to the new address, the old one stops working at once, and the new one can take a few minutes to start answering.
+
+Custom domain: Worker → Settings → Domains & Routes → Add custom domain.
+
+## 3. Google sign-in
+
+In Google Cloud / Google Auth Platform, create an OAuth client of type Web application (Branding: name FORMA and a support email; Audience: External). Authorized redirect URIs:
 
 ```text
-DATABASE_URL=jdbc:postgresql://POOLER_HOST:5432/postgres?sslmode=require&currentSchema=forma
-DATABASE_USER=forma_app.PROJECT_REF
-DATABASE_PASSWORD=<password above>
+http://localhost:8787/login/oauth2/code/google
+https://forma.<your-subdomain>.workers.dev/login/oauth2/code/google
 ```
 
-Take the host and project reference from your own project. For a first manual deployment, create the tables from the migration beforehand. In the already connected FORMA project, the server role only gets USAGE on the schema and SELECT/INSERT/UPDATE/DELETE on the tables, without owning the schema and without DDL rights. The app does not use the Supabase anon or service-role API keys, and the browser never receives the database password. Do not add `forma` to the API's exposed schemas. Company-owner rules are enforced by the Java server. For a real production setup, separate the migration user from the runtime role and add RLS as an extra layer of protection.
+Keep the keys only in Cloudflare secrets:
 
-Documentation: [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres), [pooler](https://supabase.com/docs/guides/troubleshooting/supavisor-and-connection-terminology-explained-9pr_ZO).
-
-## 2. Render
-
-Connect the GitHub repository and create Web Service → Docker → Free, or a Blueprint from `render.yaml`. These are the project's existing configurations; the frontend is built together with the server. Enter secrets only in the Render Environment.
-
-```text
-SPRING_PROFILES_ACTIVE=prod
-BASE_URL=https://YOUR-SERVICE.onrender.com
-DATABASE_URL=<JDBC URL from step 1>
-DATABASE_USER=<user from step 1>
-DATABASE_PASSWORD=<password from step 1>
-GOOGLE_CLIENT_ID=<from step 3>
-GOOGLE_CLIENT_SECRET=<from step 3>
+```sh
+npx wrangler secret put GOOGLE_CLIENT_ID
+npx wrangler secret put GOOGLE_CLIENT_SECRET
 ```
 
-`BASE_URL` has no trailing slash. On Render you can leave it unset: the app uses `RENDER_EXTERNAL_URL`. Render sets PORT. Health check: `/api/companies`. The H2 database is for local use only: Render's file system is ephemeral. The production profile requires an external database; the tables must exist beforehand, because SQL initialization by the server is disabled in production.
+`BASE_URL` is not needed: the address is taken from the request. Set it (`npx wrangler secret put BASE_URL`, no trailing slash) only if the site is reachable on several domains and only one is registered with Google.
 
-If Google is not configured yet, leave both GOOGLE variables empty: the catalog, booking and the read-only demo dashboard work, and sign-in is clearly shown as unavailable.
+Only `openid profile email` are requested. While the app is in Testing mode, add your accounts to Test users.
 
-Render's free plan stops inactive web services after 15 minutes; the first request after idle time can be slow. Check the current quotas before publishing: [Render Free](https://render.com/docs/free).
+## 4. Run locally
 
-## 3. Google OAuth
-
-In Google Cloud / Google Auth Platform, create a project and set up Branding (name FORMA, support email), Audience (External) and an OAuth client of type Web application. The owner completes the consent screen and accepts the Terms when creating the accounts.
-
-Authorized redirect URIs:
-
-```text
-http://localhost:8080/login/oauth2/code/google
-https://YOUR-SERVICE.onrender.com/login/oauth2/code/google
+```sh
+npm install
+npm run dev        # http://localhost:8787, local copy of D1 in .wrangler/
+npm test           # API tests in the real Workers runtime
+npm run typecheck
 ```
 
-Put the Client ID and Client secret into server environment variables. Never publish the Client secret or put it into JS. Only `openid profile email` are requested; no access to Gmail, contacts or calendar is needed. While the app is in Google Testing mode, add your accounts to Test users; for public access, configure the audience and publishing according to Google's requirements.
+To test Google sign-in locally, copy `.dev.vars.example` to `.dev.vars` and fill in the keys.
 
-[Google OpenID Connect docs](https://developers.google.com/identity/openid-connect/openid-connect), [Spring Security OAuth2](https://spring.io/guides/tutorials/spring-boot-oauth2/).
-
-## 4. Checks after deployment
+## 5. Checks after deployment
 
 1. Open the public address and the `/demo` dashboard.
 2. Sign in with Google and create a company at `/dashboard`.
-3. Add at least one service and one staff member; set opening hours and working days.
-4. Open `/studio/<slug>` in a separate browser, create a test booking and check it in the owner dashboard.
-5. Send two requests for overlapping times with the same staff member: only one must succeed.
-6. Another company's account must not have access to your bookings.
-7. Restart the service: the booking must still be in Supabase. Having to sign in again after a restart is expected: HTTP sessions are kept in the memory of a single server.
+3. Add a service and a staff member; set opening hours and working days.
+4. Open `/studio/<slug>` in another browser, make a booking and find it in the owner dashboard.
+5. Send two requests for overlapping times with the same staff member: only one succeeds.
+6. Another company's account cannot see your bookings.
+
+## How it is protected
+
+- A session is a random token in an HttpOnly cookie; D1 stores only its SHA-256. Sessions last 7 days, and "Sign out" deletes the session on the server.
+- CSRF: the token from `/api/session` is checked against the cookie on every POST/PUT/DELETE, and requests with a foreign `Origin` are rejected.
+- Google OIDC: `state` and `nonce` live in a short-lived cookie; the ID token's `iss`, `aud`, `exp` and `nonce` are checked.
+- Double booking is impossible: the overlap, active staff and service, and opening-hours checks run in the same SQL statement as the insert, and D1 executes it atomically.
+- Rate limit: 30 booking attempts per 10 minutes per IP (`CF-Connecting-IP`), counters in D1.
+- CSP, `X-Frame-Options` and `Referrer-Policy` headers for static assets (`public/_headers`) and the API.
+- A daily cron removes expired sessions and old rate-limit counters.
 
 ## Concept limitations
 
@@ -80,8 +93,5 @@ Put the Client ID and Client secret into server environment variables. Never pub
 - All companies use the Europe/Tallinn time zone; durations and slots are multiples of 30 minutes, and bookings can be made up to 60 days ahead.
 - Changing opening hours affects new slots; existing bookings stay in the schedule.
 - Deleting a service or staff member archives it; booking history is kept.
-- Only the company owner can cancel. A customer sees their bookings only if they were signed in when booking; guest bookings are not attached to an account automatically.
-- Basic limit: 30 booking attempts per 10 minutes per connection address; behind a shared proxy the limit can be shared between users. Real traffic needs a limiter at a trusted edge or proxy and spam protection.
-- Designed for a single Java replica: sessions are in memory and rate limits are local to the process. Scaling needs shared sessions and distributed limits.
-- No self-service account deletion, defined retention periods, operator contacts or process for deletion requests. These must be defined and reflected in a privacy policy before a real launch.
-- Tests cover the Google redirect/state/nonce and rejection of a forged callback. A full Google login needs real keys and a manual check on the published domain.
+- Only the company owner can cancel. A customer sees their bookings only if they were signed in when booking.
+- No self-service account deletion, defined retention periods or process for deletion requests. These must be defined and reflected in a privacy policy before a real launch.
